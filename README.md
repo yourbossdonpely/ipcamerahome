@@ -21,7 +21,8 @@
 ## What this is
 
 A small Windows desktop app (Tauri 2 + React + Rust, ~1.5 MB installer) built
-to monitor one outdoor PTZ camera on a home network. The camera family speaks
+to monitor the outdoor triple-lens camera on a home network — two fixed
+lenses plus one moving PTZ ball in a single unit. The camera family speaks
 a proprietary TCP protocol on port **23456** (the same one its phone app
 uses) and exposes **no RTSP and no standalone ONVIF server** on the tested
 firmware — so the app includes a native client for that protocol. The wire

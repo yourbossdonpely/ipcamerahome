@@ -83,6 +83,16 @@ Login `0x4f90` and stream-start `0x9c4d` are identified in the firmware
 dispatch and their reply shapes are known; the end-to-end live test from
 the PC client is the next step (see README roadmap).
 
+## Three sensors in one unit (owner-confirmed, cfg-corroborated)
+
+The test unit physically contains **three cameras**: two fixed lenses and
+one moving PTZ ball. Its config carries matching channels
+(`capture.ball.*` 1920×1080, `capture.gun.*`, a minor ball sub-stream),
+and the daemon heartbeats both sides (`gun`/`ball`). The channel/stream
+fields in the `0x9c4d` start request (payload `u16` at +8 and +10) are
+the likely selectors; the demuxed stream below (1920×1080) is one of the
+channels — which value maps to which lens is part of the live test.
+
 ## Video frames (measured, demux proven offline)
 
 Video arrives as opcode `0x9c45` frames on the streaming connection.
