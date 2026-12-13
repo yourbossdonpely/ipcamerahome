@@ -1,161 +1,150 @@
-# IP Camera Home — Windows monitor for your outdoor IP camera
+<p align="center">
+  <img src="docs/logo.svg" width="140" alt="IP Camera Home logo">
+</p>
 
-Desktop app (Windows `.exe`) to **discover, watch, and control** the IP camera
-outside the house, on the local network only. Built with **Tauri 2 + React + Rust**.
+<h1 align="center">IP Camera Home</h1>
 
-> This README is the running log: aim, what we measured on the actual network,
-> what the research says, decisions, and how to build/run. Keep it updated
-> as features land.
+<p align="center">
+  Watch and control a local IPC365 / Puwell PTZ camera from Windows —<br>
+  no cloud account, no internet needed, LAN only.
+</p>
 
----
+<p align="center">
+  <a href="https://github.com/yourbossdonpely/ipcamerahome/releases"><img alt="Release" src="https://img.shields.io/github/v/release/yourbossdonpely/ipcamerahome?label=release&color=10b981"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-green"></a>
+  <img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2-blue">
+  <img alt="Windows" src="https://img.shields.io/badge/Windows-10%2F11-lightgrey">
+</p>
 
-## 1. Aim
+![IP Camera Home app — camera tile and network discovery](docs/screenshots/app-tile.png)
 
-- Monitor/control the outdoor IP camera from this Windows PC.
-- The camera is on Wi-Fi. Right now this PC is connected to the camera's own
-  access point, SSID **`IPC365_AP-406A8EE8D46F`** (user-confirmed).
-- Find the camera's IP automatically, show live video, pan/tilt if supported,
-  and (later) provision the camera onto the home Wi-Fi so it survives without
-  the PC having to join its AP.
+## What this is
 
-## 2. What we measured on this machine (2026-12-13, live recon)
+A small Windows desktop app (Tauri 2 + React + Rust, ~1.5 MB installer) built
+to monitor one outdoor PTZ camera on a home network. The camera family speaks
+a proprietary TCP protocol on port **23456** (the same one its phone app
+uses) and exposes **no RTSP and no standalone ONVIF server** on the tested
+firmware — so the app includes a native client for that protocol. The wire
+format, opcode map and video demux are documented in
+[docs/PROTOCOL.md](docs/PROTOCOL.md); the H.264 demux was verified offline
+against captures of the phone app's own sessions (1920×1080 frames decode
+cleanly once the 32-byte per-chunk media subheader is stripped).
 
-This PC is dual-homed — two networks at once:
+> ⚠️ **Security first:** the 23456 protocol has no authentication
+> ([CVE-2026-61514](https://nvd.nist.gov/vuln/detail/CVE-2026-61514)).
+> Anyone who can reach that port can watch, move and reboot the camera.
+> Keep these cameras on a trusted LAN/VLAN, never port-forward them, and
+> treat the camera's ADB ports (5555/5037, present on the test unit) as a
+> debug surface to be aware of, not a feature.
 
-| Adapter | IPv4 | Gateway | Network profile | Notes |
-|---|---|---|---|---|
-| Ethernet (Realtek 2.5GbE) | `192.168.1.27/24` | `192.168.1.1` | "Don PELY's STARLINK GEN 3" | Home LAN / internet |
-| Wi-Fi (Killer Wi-Fi 7 BE200) | `192.168.233.20/24` | `192.168.233.1` | **`IPC365_AP-406A8EE8D46F`** | Camera AP — no internet (`LocalNetwork`) |
-| Tailscale / Hyper-V vEthernet | `100.112.218.88`, `172.20.x.1` | — | — | Ignored by the app |
+## Download
 
-SSIDs: `netsh wlan` is blocked without Location permission/elevation, but
-`Get-NetConnectionProfile` confirmed the Wi-Fi profile name above.
+Grab the Windows installer from the
+[latest release](https://github.com/yourbossdonpely/ipcamerahome/releases):
+`IP Camera Home_0.1.0_x64-setup.exe` (NSIS, ~1.5 MB), or the MSI. Requirements:
+Windows 10/11 with the Microsoft Edge WebView2 runtime (preinstalled on
+current Windows) and `ffmpeg` on your `PATH` for the generic RTSP tile
+transcoding. No account, no telemetry, nothing leaves your LAN.
 
-### Camera AP subnet scan (`192.168.233.0/24`)
+## Features
 
-- Ping sweep: only **2 hosts up** — this PC (`.20`, self) and the gateway
-  **`.1`** (MAC `7A-22-88-95-6B-1C`, ~6 ms). So in AP mode the camera's
-  services, if any, live at **`192.168.233.1`**.
-- TCP probes (repeated, one at a time): ports **80, 554, 8001, 20202, 6670,
-  3576 all timeout** on `.1`. Ports **5037 and 5555 ACCEPT** connections.
-- `adb connect 192.168.233.1:5555` **succeeded with no auth** →
-  `Linux (none) 4.9.191 armv7l GNU/Linux`. The camera runs embedded Linux with
-  an exposed ADB debug service.
-- `ffprobe rtsp://192.168.233.1:554/0/av1` → connection failed (nothing on 554).
-- ONVIF WS-Discovery multicast (`239.255.255.250:3702`) via both
-  `192.168.233.20` and `192.168.1.27` → **no replies**.
-- False positive explained: this PC itself listens on `0.0.0.0:554`
-  (`wmpnetwk.exe`, Windows Media Sharing) — that is **not** the camera.
+- **Network discovery** — lists every IPv4 interface (home LAN, the camera's
+  own `IPC365_AP-…` access point, VPN/virtual adapters), ping-sweeps a
+  subnet, reads ARP, probes camera ports (80, 554, 8001, 20202, 6670, 23456,
+  5555, …) and runs ONVIF WS-Discovery per interface.
+- **Camera tiles** — add cameras by hand or from discovery results (saved
+  locally). Tiles support snapshot polling and an ffmpeg-transcoded live
+  view for generic RTSP cameras, plus ONVIF device info and PTZ where the
+  camera offers it.
+- **Vendor-protocol client (in progress, see status)** — hello/device-info
+  exchange proven live from a PC client; login (`0x4f90`) and stream-start
+  (`0x9c4d`) opcodes identified in the firmware dispatch; video demux proven
+  offline. Wiring the live vendor stream into a tile is the active
+  milestone.
+- **Provisioning panel** — while joined to the camera's AP, send your home
+  Wi-Fi name/password to the camera (`POST :20202/setwifi` on sibling
+  firmware) so it joins your home network; then re-scan the LAN to find it.
+- **Event log** — every scan, probe and command result, timestamped, in the UI.
 
-### Home LAN (`192.168.1.0/24`) spot-check
+## The camera and network it was built against
 
-Known ARP hosts: gateway `.1` (router, port 80 open), `.72` (port 5555 open,
-ADB *unauthorized* → an Android phone, not the camera), `.173`, `.180`
-(no camera ports in a quick probe).
+- Camera AP: `IPC365_AP-XXXXXXXXXXXX` (suffix = device MAC), gateway
+  `192.168.233.1`; the PC joins it directly (DHCP lease in `192.168.233.0/24`).
+- In AP/setup mode the camera serves **only** its vendor protocol (TCP
+  23456, UDP 34569) and ADB — RTSP/ONVIF/snapshot stay silent until the
+  camera is provisioned onto a LAN, and even then this firmware starts no
+  RTSP/ONVIF listener (measured; see PROTOCOL.md).
+- Provisioned onto the home WLAN (2.4 GHz — the radio is 2.4 GHz only), the
+  camera takes a DHCP lease on the home subnet and keeps serving 23456
+  there. Find it by ping sweep + ARP (match the wlan0 MAC) or by its
+  handshake serial. Addresses change with DHCP; never hardcode a lease.
+- The camera reboots itself every few minutes while unbound (no cloud
+  login), falling back to AP mode — expect brief gaps if you watch logs.
 
-### Conclusion from recon
+## Build from source
 
-In **AP (setup) mode the camera is not yet serving RTSP/ONVIF/snapshot** on
-`192.168.233.1` — only debug ADB responds. This matches the idea that these
-cameras start their real services after being provisioned onto a LAN, and/or
-part-way through boot. **The app therefore has to work in both states:**
-
-1. **AP mode** — detect the camera AP/gateway, show status, offer Wi-Fi
-   provisioning (`/setwifi`, see §3).
-2. **Station/LAN mode** — discover the camera on the home subnet and stream.
-
-Re-probe `.1` later without scanning (these cameras drop probes under load):
-`http://192.168.233.1:8001/snapshot`, ports 80/554/20202. Record results here.
-
-## 3. Camera research (same camera family: IPC360 Home / iCam365 / TAS-Tech)
-
-Sources: vendor manuals (IPC365 AP hotspot, 360Eyes/iCam365 app flow) and the
-reverse-engineering notes at
-<https://github.com/jphein/eyeplus-icam365-camera> (measured on live units of
-this family; treat as strong hints, verify against *this* unit):
-
-| Surface | Finding |
-|---|---|
-| RTSP | `rtsp://<ip>:554/0/av1` sub-stream (640×360, H.265, ~12 fps clean) and `/0/av0` main (1080p, H.265, flaky). Other firmwares also use `/live/ch0` or `/cam/realmonitor?channel=1&subtype=0` — the app offers presets + custom path. |
-| Codec trap | **H.265 only — no H.264 stream exists.** Browsers/WebView2 can't play it reliably → the app transcodes with ffmpeg sidecar (Rust spawns ffmpeg) or uses JPEG snapshots. |
-| Snapshot | `GET http://<ip>:8001/snapshot` → 640×360 JPEG, no auth, ~10–25 KB/frame. Works anywhere, near-zero CPU. |
-| ONVIF | Port 80, no auth. `GetDeviceInformation`, `GetProfiles`, `GetStreamUri` work. Path is ignored — the SOAP body decides. |
-| PTZ | ONVIF `ContinuousMove` (x>0 right, y>0 up) physically moves the camera, self-terminating steps. **No presets/home/position feedback, `Stop` unsupported.** Warning in-app: moves are big and there's no undo. Vendor `GET :8001/ptzctrl?act=N` also exists (direction map unknown). |
-| Provisioning | `POST http://<ap-ip>:20202/setwifi` JSON `{"ssid","key","userid":"0","bind_token":"and_xxxxx"}` → camera reboots into station mode. Both `userid` and `bind_token` are mandatory. **Caveat from research:** locally-provisioned units on that firmware lost Wi-Fi config after power cuts; a one-time supervised pairing with the phone app (360Eyes/iCam365) with internet access made the config durable. Test *this* unit after provisioning. |
-| Security | These cameras expose unauthenticated services (incl. the ADB above). Keep them on a trusted LAN; never port-forward. |
-
-## 4. Framework decision
-
-| Option | Verdict |
-|---|---|
-| **Tauri 2 + React + Rust ✅ chosen** | Installer ~2–10 MB (vs Electron ~90–120 MB), uses system WebView2 (already present: EdgeWebView2 158.x), Rust backend spawns **ffmpeg** to transcode H.265 RTSP → MJPEG/HLS for the webview, and handles discovery/snapshot/ONVIF/provisioning natively. Rust 1.99 (MSVC), Node 22, ffmpeg 9, VS 2022 Build Tools all already installed here. |
-| Electron | Same webview video problem (no native RTSP/H.265), ~100 MB+, no advantage for this app. |
-| WPF/.NET + LibVLCSharp | Best raw RTSP playback (native VLC), but heavy UI work, VLC embedding quirks, and we'd still rebuild discovery/PTZ. Dotnet 8 is present if we ever revisit. |
-| Python (PySide/OpenCV) | Fast prototype, messy `.exe` packaging, weak UI. Rejected. |
-
-**Video strategy:** the webview cannot play RTSP/H.265, so
-- *Live mode:* Rust spawns ffmpeg (`-rtsp_transport tcp -i rtsp://…/0/av1`),
-  re-encodes to MJPEG, serves `multipart/x-mixed-replace` on
-  `127.0.0.1:<port>`; the tile is a plain `<img>`. Low latency, no browser
-  decoder needed. (~12 fps sub-stream is plenty for monitoring.)
-- *Snapshot mode:* poll `:8001/snapshot` JPEGs through Rust — works even at
-  1080p-main quality settings and costs almost no CPU.
-- Future option: bundle `go2rtc` sidecar for WebRTC if lower latency is wanted.
-
-## 5. App architecture (MVP)
-
-```
-React frontend (src/App.tsx)
-  ├─ Discovery panel: interfaces, per-subnet ping-sweep + ARP, port probes, ONVIF multicast
-  ├─ Camera tiles: snapshot view, ffmpeg live view, PTZ pad, ONVIF info, remove
-  ├─ Add-camera form (IP + RTSP path presets)        └─ persisted in localStorage
-  └─ Provisioning panel: send home Wi-Fi to camera in AP mode (/setwifi)
-Rust backend (src-tauri/src/lib.rs) — Tauri commands, std-only networking:
-  get_interfaces · ping_sweep · probe_ports · onvif_discover
-  fetch_snapshot · http_get · onvif_info · onvif_ptz · vendor_ptz
-  provision_camera · start_stream / stop_stream (ffmpeg sidecar) · ffmpeg_available
-```
-
-Notes: Windows-targeted (uses `ping`, `arp`, PowerShell `Get-NetIPAddress`
-for interface/SSID data). All camera traffic stays on the LAN.
-
-## 6. Run / build
-
-Prerequisites (already verified on this PC): Node 22, Rust MSVC toolchain,
-VS 2022 Build Tools, WebView2 runtime, ffmpeg on PATH.
+Prerequisites: Node 22+, Rust (MSVC toolchain) with VS 2022 Build Tools,
+WebView2 runtime, `ffmpeg` on `PATH`.
 
 ```powershell
 npm install
-npm run tauri dev        # dev window with hot reload
-npm run tauri build --debug   # debug exe + MSI/NSIS under src-tauri/target/debug/bundle/
-npm run tauri build      # release installer under src-tauri/target/release/bundle/
+npm run tauri dev          # run the app in dev mode
+npm run tauri build        # release installer under src-tauri/target/release/bundle/
 ```
 
-## 7. Roadmap / status
+Verified sizes from the v0.1.0 build: app exe 4.38 MiB, NSIS installer
+1.46 MiB, MSI 2.13 MiB.
 
-- [x] Network recon: PC IPs, camera AP SSID + gateway `192.168.233.1`, port probes, ADB finding
-- [x] Research: RTSP paths, snapshot, ONVIF, PTZ, `/setwifi` provisioning for this camera family
-- [x] Framework decision: Tauri 2 (see §4)
-- [x] Scaffold: Tauri 2 + React-TS at repo root (`npm create tauri-app`, identifier `com.donpely.ipcamerahome`)
-- [x] MVP backend: discovery, probes, ONVIF, snapshot, PTZ, provisioning, ffmpeg MJPEG streaming
-- [x] MVP frontend: discovery panel, camera tiles (snapshot + live), PTZ pad, add-camera, provisioning wizard, event log
-- [x] Verify build: `npm run build` ✅, `cargo check` ✅, `tauri build` ✅ (2026-12-13)
-  - `src-tauri/target/release/ipcamerahome-app.exe` — 4.38 MiB
-  - `src-tauri/target/release/bundle/nsis/IP Camera Home_0.1.0_x64-setup.exe` — **1.46 MiB**
-  - `src-tauri/target/release/bundle/msi/IP Camera Home_0.1.0_x64_en-US.msi` — 2.13 MiB
-  - ffmpeg `mpjpeg` boundary verified empirically (`--ffmpeg` frames) matches the Rust MJPEG server header.
-  - Launch smoke test: window opened, title "IP Camera Home", process responding.
-- [ ] Live test against the real camera once it serves RTSP/snapshot (after provisioning or when services come up).
-  Re-probed `192.168.233.1` ports 80/554/8001/20202 at build time (several minutes after first recon): **still all timeout** — camera still in AP/setup mode serving only ADB (5555/5037). Next step is in-app provisioning or phone-app pairing, then re-scan the home subnet.
-- [ ] Later: record/screenshot, multi-camera grid polish, go2rtc WebRTC option, auto-reconnect, DHCP-reservation reminder
+## Project layout
 
-## 8. Open questions for the owner
+```
+src/               React frontend (discovery panel, camera tiles, provisioning, log)
+src-tauri/src/     Rust backend: discovery, probes, ONVIF, snapshot, PTZ,
+                   provisioning, ffmpeg MJPEG streaming
+docs/PROTOCOL.md   Vendor 23456 protocol: frames, opcodes, video demux
+docs/logo.svg      App logo
+docs/screenshots/  App screenshots used above
+```
 
-1. Was this camera ever paired with the **360Eyes / iCam365 phone app**? (Affects whether a locally-provisioned Wi-Fi config survives a power cut — see §3.)
-2. Do you want the camera **permanently on the home Wi-Fi** (recommended) or keep using its `IPC365_AP-…` hotspot from this PC only?
-3. Home Wi-Fi SSID/password needed only when *you* run the provisioning step in-app — it is never stored by the app.
+## Roadmap / status
 
-## 9. Changelog
+- [x] Network recon (dual-homed PC: home Ethernet + camera-AP Wi-Fi)
+- [x] Framework choice: Tauri 2 over Electron (~1.5 MB vs ~100 MB installer)
+- [x] MVP app: discovery, generic RTSP/snapshot tiles, ONVIF info/PTZ, provisioning panel
+- [x] Windows installers built (NSIS + MSI) and published as a GitHub release
+- [x] Vendor protocol hello/device-info proven from a PC client
+- [x] Video demux proven offline (H.264 1080p frames extracted from phone-app captures)
+- [ ] Live vendor stream in a tile (login `0x4f90` + stream-start `0x9c4d` end-to-end test)
+- [ ] PTZ over 23456 (test only with a person watching the phone view — this family has no home/undo)
+- [ ] Snapshot/record button, multi-camera grid on the vendor protocol
 
-- 2026-12-13 — Recon + research + framework decision (above); scaffolded Tauri 2 app; implemented MVP backend/frontend.
-- 2026-12-13 — Build verified: frontend `tsc+vite` ✅, `cargo check` ✅, Tauri bundles built (NSIS 1.46 MiB, MSI 2.13 MiB); app launched OK. Camera at `192.168.233.1` still serving only ADB in AP mode — live-video test pending provisioning/pairing.
+## Continue this project
+
+1. Read `docs/PROTOCOL.md`, then `src-tauri/src/lib.rs` (backend commands) and
+   `src/App.tsx` (UI). State and next steps for the original build are kept
+   current in `.100x/STATE.md` when that folder is present.
+2. Live-test order: join the camera AP → hello pair → expect `0x4f8f` info +
+   `0x4f8b` ack → login `0x4f90` (payload `u32, u32, string`) → expect
+   `0x4f91` → stream-start `0x9c4d` (`u16 channel, u16 stream`) → expect
+   `0x9c4e` then `0x9c45` video frames → strip 32 bytes per `0x9c45` payload
+   → feed Annex-B H.264 to ffmpeg.
+3. If a sibling unit behaves differently, trust the wire: capture its phone
+   session and compare frames before changing the client.
+
+## Troubleshooting
+
+- **Camera tile stays black:** the camera is probably still in AP/setup mode
+  (video services silent) or rebooting. Join `IPC365_AP-…`, run a subnet
+  scan, and use the provisioning panel or the phone app once.
+- **Camera vanished after provisioning:** it may have fallen back to AP mode
+  after a reboot. Rejoin the AP, check `/config/cfg.txt` over ADB if you use
+  it, and re-provision. A one-time supervised pairing in the phone app made
+  sibling units keep their Wi-Fi config across power cuts.
+- **“ffmpeg not found”:** live generic-RTSP tiles need ffmpeg on `PATH`
+  (the app says so in its header badge).
+
+## Acknowledgements
+
+Protocol findings build on the IPC360/Victure community write-ups and the
+CVE-2026-61514 disclosure linked in `docs/PROTOCOL.md`. Credit to those
+researchers — this project just puts a Windows viewer in front of it.

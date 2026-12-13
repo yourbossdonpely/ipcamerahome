@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="IP Camera Home logo">
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="#15171b"/>
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="none" stroke="#2a2e36" stroke-width="4"/>
+  <!-- camera body -->
+  <rect x="52" y="96" width="104" height="76" rx="16" fill="#1b1e24" stroke="#e8eaed" stroke-width="7"/>
+  <rect x="96" y="74" width="42" height="24" rx="8" fill="#1b1e24" stroke="#e8eaed" stroke-width="7"/>
+  <!-- lens -->
+  <circle cx="104" cy="134" r="26" fill="#0c0d10" stroke="#10b981" stroke-width="8"/>
+  <circle cx="104" cy="134" r="11" fill="#10b981"/>
+  <!-- record dot -->
+  <circle cx="140" cy="112" r="7" fill="#ef4444"/>
+  <!-- wireless arcs -->
+  <path d="M176 104 a44 44 0 0 1 0 60" fill="none" stroke="#10b981" stroke-width="9" stroke-linecap="round"/>
+  <path d="M196 88 a70 70 0 0 1 0 92" fill="none" stroke="#10b981" stroke-width="9" stroke-linecap="round" opacity="0.55"/>
+</svg>
