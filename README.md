@@ -57,11 +57,12 @@ transcoding. No account, no telemetry, nothing leaves your LAN.
   locally). Tiles support snapshot polling and an ffmpeg-transcoded live
   view for generic RTSP cameras, plus ONVIF device info and PTZ where the
   camera offers it.
-- **Vendor-protocol client (in progress, see status)** — hello/device-info
-  exchange proven live from a PC client; login (`0x4f90`) and stream-start
-  (`0x9c4d`) opcodes identified in the firmware dispatch; video demux proven
-  offline. Wiring the live vendor stream into a tile is the active
-  milestone.
+- **Vendor-protocol client** — hello/device-info and single-stream live
+  video (`0x9c4d` stream-start) proven live from a PC client; the app
+  rotates the three lenses over one connection (the camera serves one
+  media session at a time) into three auto-starting tiles. See
+  `docs/PROTOCOL.md` for the full opcode map, including the warning that
+  `0x4f90` is a provisioning trigger that reboots the camera.
 - **Provisioning panel** — while joined to the camera's AP, send your home
   Wi-Fi name/password to the camera (`POST :20202/setwifi` on sibling
   firmware) so it joins your home network; then re-scan the LAN to find it.
@@ -115,7 +116,8 @@ docs/screenshots/  App screenshots used above
 - [x] Windows installers built (NSIS + MSI) and published as a GitHub release
 - [x] Vendor protocol hello/device-info proven from a PC client
 - [x] Video demux proven offline (H.264 1080p frames extracted from phone-app captures)
-- [ ] Live vendor stream in a tile (login `0x4f90` + stream-start `0x9c4d` end-to-end test)
+- [x] Live vendor stream proven from a PC client (single stream, multiple combos)
+- [ ] Triple-lens rotating mux verified end-to-end in the app (implemented; needs a fresh camera window — see PROTOCOL.md status)
 - [ ] PTZ over 23456 (test only with a person watching the phone view — this family has no home/undo)
 - [ ] Snapshot/record button, multi-camera grid on the vendor protocol
 
